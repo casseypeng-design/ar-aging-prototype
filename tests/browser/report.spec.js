@@ -1,0 +1,91 @@
+import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+test('filters, sorting, expansion, profile feedback, and keyboard dismissal', async ({page}) => {
+  const errors = [];
+  page.on('pageerror',e => errors.push(e.message));
+  await page.goto('/');
+  await expect(page.getByRole('heading',{name:'AR Aging Report'})).toBeVisible();
+  await expect(page.locator('.customer-row')).toHaveCount(12);
+  await expect(page.getByTestId('total')).toHaveText(await page.getByTestId('grand-total').textContent());
+  await page.screenshot({path:'test-results/desktop.png',fullPage:true});
+  await page.getByRole('button',{name:'Expand All',exact:true}).click();
+  await expect(page.locator('.expanded-detail')).toHaveCount(12);
+  await expect(page.getByText('ACH In-Transit',{exact:true})).toHaveCount(3);
+  await page.getByRole('button',{name:'Collapse All',exact:true}).click();
+  await expect(page.locator('.expanded-detail')).toHaveCount(0);
+  await page.getByRole('switch').click();
+  await expect(page.locator('.customer-row')).toHaveCount(11);
+  await page.getByRole('button',{name:'Reset filters',exact:true}).click();
+  await page.getByRole('button',{name:'Total Balance',exact:true}).click();
+  await expect(page.getByRole('columnheader',{name:'Total Balance'})).toHaveAttribute('aria-sort','ascending');
+  await page.getByRole('button',{name:'Total Balance',exact:true}).click();
+  await expect(page.locator('.customer-row').first()).toContainText('Pinnacle Home Builders');
+  await page.getByLabel('Search customers or invoices').fill('AZ-10484');
+  await expect(page.locator('.customer-row')).toHaveCount(1);
+  await expect(page.getByTestId('grand-total')).toHaveText('$2,150.00');
+  await page.getByLabel('Outlet',{exact:true}).selectOption('Westside Supply (WS)');
+  await expect(page.getByText('No matching open invoices')).toBeVisible();
+  await page.getByRole('button',{name:'Reset filters',exact:true}).first().click();
+  await page.getByRole('button',{name:'Copper Ridge Construction',exact:true}).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('progressbar')).toBeVisible();
+  await page.getByRole('button',{name:'Send Statement',exact:true}).click();
+  await expect(page.getByRole('status')).toContainText('No email was sent');
+  await page.getByRole('button',{name:'Record Payment',exact:true}).click();
+  await expect(page.getByRole('status')).toContainText('Mock balances are unchanged');
+  await page.screenshot({path:'test-results/profile.png',fullPage:true});
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Copper Ridge Construction',exact:true})).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test('both CSV downloads match the filtered view and print hides app chrome', async ({page}) => {
+  await page.goto('/');
+  await page.getByLabel('Search customers or invoices').fill('AZ-10484');
+  for (const type of ['Summary','Detailed']) {
+    await page.getByRole('button',{name:'Export',exact:true}).click();
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button',{name:`Export ${type} (CSV)`,exact:false}).click();
+    const download = await downloadPromise;
+    const csv = await readFile(await download.path(),'utf8');
+    expect(csv.split('\r\n')).toHaveLength(2);
+    expect(csv).toContain('2150.00');
+    expect(csv).toContain('Copper Ridge Construction');
+    if(type === 'Detailed') expect(csv).toContain('AZ-10484');
+    expect(download.suggestedFilename()).toContain(type.toLowerCase());
+  }
+  await page.getByRole('button',{name:'Export',exact:true}).click();
+  await page.getByRole('button',{name:'Export / Print PDF',exact:false}).click();
+  await expect(page.locator('.print-document')).toContainText('Search: “AZ-10484”');
+  await page.evaluate(() => {window.print = () => {window.printCalled = true;};});
+  await page.getByRole('button',{name:'Print / Save as PDF'}).click();
+  expect(await page.evaluate(() => window.printCalled)).toBe(true);
+  await page.emulateMedia({media:'print'});
+  await expect(page.locator('.app-shell')).toBeHidden();
+  await expect(page.locator('.modal-toolbar')).toBeHidden();
+  await expect(page.locator('.print-document')).toBeVisible();
+  await page.pdf({path:'test-results/filtered-report.pdf',format:'A4',landscape:true});
+  await page.emulateMedia({media:'screen'});
+  await page.getByRole('button',{name:'Close print preview'}).click();
+  await page.getByRole('button',{name:'Reset filters',exact:true}).click();
+  await page.getByRole('button',{name:'Export',exact:true}).click();
+  await page.getByRole('button',{name:'Export / Print PDF',exact:false}).click();
+  await page.screenshot({path:'test-results/print-preview.png',fullPage:true});
+});
+
+test('date changes and mobile layout', async ({page}) => {
+  await page.goto('/');
+  await page.getByLabel('As of Date',{exact:true}).fill('2020-01-01');
+  await expect(page.getByTestId('total')).toHaveText('$0.00');
+  await expect(page.getByText('No matching open invoices')).toBeVisible();
+  await page.getByRole('button',{name:'Reset filters',exact:true}).first().click();
+  await expect(page.locator('.customer-row')).toHaveCount(12);
+  await page.setViewportSize({width:390,height:844});
+  await expect(page.getByLabel('Search customers or invoices')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.screenshot({path:'test-results/mobile.png',fullPage:true});
+  await page.getByRole('button',{name:'Copper Ridge Construction',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Send Statement',exact:true})).toBeVisible();
+});
