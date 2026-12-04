@@ -46,7 +46,11 @@ function Summary({ items }) {
 }
 
 function AgingSummary({ totals, scope }) {
-  return <section className="aging-overview" aria-label="Aging summary"><div className="aging-overview-heading"><h2>Aging summary</h2>{scope && <span>{scope}</span>}</div><div className="aging-overview-values">{buckets.map((label,i) => <div key={label}><span>{label}</span><strong data-testid={`aging-${i}`}>{money(totals[i])}</strong><small>{i === 0 ? 'Not yet overdue' : i === 4 ? 'More than 90 days overdue' : `${['','1–30','31–60','61–90'][i]} days overdue`}</small></div>)}</div></section>;
+  return <details className="aging-overview"><summary><span>Aging summary</span><small>{scope || 'Aged by invoice due date'}</small></summary><p className="aging-explanation">Outstanding = not yet overdue + overdue. Due today is not yet overdue.</p><div className="aging-overview-values">{buckets.map((label,i) => <div key={label}><span>{label}</span><strong data-testid={`aging-${i}`}>{money(totals[i])}</strong>{i === 0 && <small>Due today or later</small>}</div>)}</div></details>;
+}
+
+function ReportFilters({ prefix = '', asOf, setAsOf, outlet, setOutlet, overdueOnly, setOverdueOnly }) {
+  return <><label className="field"><span>As of date</span><input required aria-label={prefix ? `${prefix}as of date` : 'As of date'} type="date" max={initialDate} value={asOf} onChange={e => {if(!e.target.value || e.target.value <= initialDate) setAsOf(e.target.value);}}/></label><label className="field"><span>Outlet</span><select aria-label={prefix ? `${prefix}outlet` : 'Outlet'} value={outlet} onChange={e => setOutlet(e.target.value)}><option>All Outlets</option>{outlets.map(o => <option key={o}>{o}</option>)}</select></label><label className="field"><span>Customers</span><select aria-label={prefix ? `${prefix}customers` : 'Customers'} value={overdueOnly ? 'overdue' : 'all'} onChange={e => setOverdueOnly(e.target.value === 'overdue')}><option value="all">All customers</option><option value="overdue">Overdue only</option></select></label></>;
 }
 
 function CustomerIdentity({ customer }) {
@@ -58,13 +62,13 @@ function PrintDocument({ snapshot }) {
   const {report,asOf,outlet,search,overdueOnly} = snapshot;
   return <article className="print-document">
     <div className="print-company"><div><h2>Sonoran Supply Co.</h2><p>Accounts receivable · Finance & accounting</p></div><span>USD</span></div>
-    <h1>AR Aging Report</h1><p className="print-date">As of {dateLabel(asOf)}</p>
+    <h1>AR Aging Report</h1><p className="print-date">As of {dateLabel(asOf)} · Aged by invoice due date</p>
     <div className="print-filters"><strong>Applied filters</strong><p>{outlet} · {overdueOnly ? 'Customers with overdue balances' : 'All open balances'}{search.trim() && ` · Search: “${search.trim()}”`}</p></div>
-    <table className="print-table"><thead><tr><th>Customer</th>{buckets.map(b => <th key={b}>{b}</th>)}<th>Total</th></tr></thead><tbody>
+    <table className="print-table"><thead><tr><th>Customer</th>{buckets.map(b => <th key={b}>{b}</th>)}<th>Outstanding</th></tr></thead><tbody>
       {report.rows.map(c => <tr key={c.id}><th>{c.name}</th>{c.amounts.map((n,i) => <td key={i}>{money(n)}</td>)}<td><strong>{money(c.total)}</strong></td></tr>)}
       {!report.rows.length && <tr><td colSpan={7}>No open invoices match these filters.</td></tr>}
     </tbody><tfoot><tr><th>Grand Total</th>{report.totals.map((n,i) => <td key={i}>{money(n)}</td>)}<td>{money(report.total)}</td></tr></tfoot></table>
-    <div className="print-notes"><p>{report.rows.length} customers · {report.invoices.length} open invoices · All amounts in USD</p><p>Current includes invoices due on the as-of date. 90+ Days means more than 90 days past due. ACH in-transit amounts remain outstanding until settlement. Awaiting fulfillment is excluded from aged balances.</p><p>Estimation prototype — fictional data. As-of date re-ages current mock balances; it does not reconstruct historical payments. Invoices issued after the as-of date are excluded.</p></div>
+    <div className="print-notes"><p>{report.rows.length} customers · {report.invoices.length} open invoices · All amounts in USD</p><p>Outstanding includes not-yet-overdue and overdue balances. Not yet overdue includes invoices due today or later. All day ranges measure days past the due date, not days until due. ACH in-transit amounts remain outstanding until settlement. Awaiting fulfillment is excluded from aged balances.</p><p>Estimation prototype — fictional data. As-of date re-ages current mock balances; it does not reconstruct historical payments. Invoices issued after the as-of date are excluded.</p></div>
     <div className="print-footer">Sonoran Supply Co. <span>AR aging summary · Generated {dateLabel(initialDate)}</span></div>
   </article>;
 }
@@ -79,6 +83,8 @@ function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [exportDate, setExportDate] = useState(initialDate);
   const [exportOutlet, setExportOutlet] = useState('All Outlets');
+  const [exportOverdueOnly, setExportOverdueOnly] = useState(false);
+  const [showAging, setShowAging] = useState(false);
   const [format, setFormat] = useState('summary');
   const [profile, setProfile] = useState(profileFromHash);
   const [invoiceSearch, setInvoiceSearch] = useState('');
@@ -87,7 +93,7 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState('');
   const report = buildReport(invoices, {asOf,outlet,search,overdueOnly,sortKey,direction});
-  const exportReport = exportDate ? buildReport(invoices, {asOf:exportDate,outlet:exportOutlet,search,overdueOnly,sortKey,direction}) : null;
+  const exportReport = exportDate ? buildReport(invoices, {asOf:exportDate,outlet:exportOutlet,search,overdueOnly:exportOverdueOnly,sortKey,direction}) : null;
   const awaiting = pendingTotal(pendingOrders, {asOf,outlet,customerIds:(search.trim() || overdueOnly ? report.rows : customers).map(c => c.id)});
   const profileInvoices = profile ? invoices.filter(i => i.customerId === profile.id).map(i => ageInvoice(i, initialDate)) : [];
   const profileTotal = profileInvoices.reduce((n,i) => n+i.cents,0);
@@ -105,19 +111,19 @@ function App() {
   const reset = () => {setSearch('');setOverdueOnly(false);setAsOf(initialDate);setOutlet('All Outlets');};
   const backToDashboard = () => {window.location.hash = '';};
   const sort = key => {setSortKey(key);setDirection(sortKey === key && direction === 'asc' ? 'desc' : 'asc');};
-  const openExport = () => {setExportDate(asOf);setExportOutlet(outlet);setFormat('summary');setExportOpen(true);};
+  const openExport = () => {setExportDate(asOf);setExportOutlet(outlet);setExportOverdueOnly(overdueOnly);setFormat('summary');setExportOpen(true);};
   const submitExport = e => {
     e.preventDefault();
     if (!exportReport) return;
     if (format === 'pdf') {
-      setPrintSnapshot({report:exportReport,asOf:exportDate,outlet:exportOutlet,search,overdueOnly});
+      setPrintSnapshot({report:exportReport,asOf:exportDate,outlet:exportOutlet,search,overdueOnly:exportOverdueOnly});
       setExportOpen(false);return;
     }
     const detailed = format === 'detailed';
     const blob = new Blob([makeCsv(exportReport,detailed)],{type:'text/csv;charset=utf-8;'});
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');link.href = url;
-    link.download = `ar-aging-${format}-${exportDate}-${exportOutlet === 'All Outlets' ? 'all-outlets' : exportOutlet.match(/\((.*?)\)/)[1]}${overdueOnly ? '-overdue-customers' : ''}${search ? '-filtered' : ''}.csv`;
+    link.download = `ar-aging-${format}-${exportDate}-${exportOutlet === 'All Outlets' ? 'all-outlets' : exportOutlet.match(/\((.*?)\)/)[1]}${exportOverdueOnly ? '-overdue-customers' : ''}${search ? '-filtered' : ''}.csv`;
     document.body.appendChild(link);link.click();link.remove();setTimeout(() => URL.revokeObjectURL(url),1000);
     setExportOpen(false);
     const count = detailed ? exportReport.invoices.length : exportReport.rows.length;
@@ -134,28 +140,28 @@ function App() {
           <div className="page-heading"><h1>Accounts receivable</h1></div>
           <div className="action-bar"><p>Manage customer balances and export an AR aging report.</p><div className="flex gap-2"><button className="button" onClick={() => setSettingsOpen(true)}><Settings size={16}/>Settings</button><button className="button primary" onClick={openExport}><Download size={16}/>Export report</button></div></div>
           <Summary items={[
-            ['Outstanding',report.total,`${report.rows.length} customers · ${report.invoices.length} open invoices`,'total'],
+            ['Outstanding',report.total,'All unpaid balances, including overdue','total'],
             ['Overdue',report.total-report.totals[0],'Included in outstanding','overdue'],
             ['Awaiting fulfillment',awaiting,'Added to outstanding only when fulfilled','awaiting'],
           ]}/>
           <AgingSummary totals={report.totals}/>
           <section className="content-section" aria-label="Customer balances">
-            <div className="dashboard-date-filters"><label className="field"><span>As of date</span><input required aria-label="Dashboard as of date" type="date" max={initialDate} value={asOf} onChange={e => {if(e.target.value && e.target.value <= initialDate) setAsOf(e.target.value);}}/></label><label className="field"><span>Outlet</span><select aria-label="Dashboard outlet" value={outlet} onChange={e => setOutlet(e.target.value)}><option>All Outlets</option>{outlets.map(o => <option key={o}>{o}</option>)}</select></label><label className="checkbox-control"><input type="checkbox" checked={overdueOnly} onChange={e => setOverdueOnly(e.target.checked)}/>Overdue only</label>{(search || overdueOnly || asOf !== initialDate || outlet !== 'All Outlets') && <button className="text-button" onClick={reset}>Reset filters</button>}</div>
-            <div className="dashboard-filters"><div className="search-control"><Search size={17}/><input aria-label="Search customers or invoices" placeholder="Search by customer name or invoice #" value={search} onChange={e => setSearch(e.target.value)}/>{search && <button aria-label="Clear search" onClick={() => setSearch('')}><X size={16}/></button>}</div></div>
-            <div className="table-scroll"><table className="aging-table"><caption className="sr-only">Customer balances by age. As of {dateLabel(asOf)}. {outlet}, USD. Overdue is included in total balance.</caption><thead><tr>{sortHeader('name','Customer')}{buckets.map((b,i) => <React.Fragment key={b}>{sortHeader(String(i),b)}</React.Fragment>)}{sortHeader('overdue','Overdue')}{sortHeader('total','Total balance')}</tr></thead><tbody>
-              {report.rows.map(c => <tr className="customer-row" key={c.id} onClick={e => {if(!e.target.closest('a') && !window.getSelection()?.toString()) window.location.hash = `customer/${c.id}`;}}><th scope="row"><CustomerIdentity customer={c}/></th>{c.amounts.map((amount,i) => <td key={i} className="numeric">{money(amount)}</td>)}<td className="numeric overdue-cell">{money(c.total-c.amounts[0])}</td><td className="numeric total-cell">{money(c.total)}</td></tr>)}
-              {!report.rows.length && <tr><td colSpan={8}><div className="empty-state"><h3>No matching open invoices</h3><p>Try another customer or invoice number.</p><button className="button" onClick={reset}>Reset filters</button></div></td></tr>}
-            </tbody><tfoot><tr><th scope="row">Grand Total</th>{report.totals.map((n,i) => <td key={i} className="numeric">{money(n)}</td>)}<td className="numeric" data-testid="overdue-total">{money(report.total-report.totals[0])}</td><td className="numeric" data-testid="grand-total">{money(report.total)}</td></tr></tfoot></table></div>
-            <div className="table-note"><span>{report.rows.length} customers · Overdue is included in total balance. ACH in-transit balances remain outstanding until settled.</span><button className="text-button" onClick={() => setHelpOpen(true)}>About these balances</button></div>
+            <div className="filter-row"><label className="field search-field"><span>Search</span><div className="search-control"><Search size={17}/><input aria-label="Search customers or invoices" placeholder="Customer name or invoice #" value={search} onChange={e => setSearch(e.target.value)}/>{search && <button aria-label="Clear search" onClick={() => setSearch('')}><X size={16}/></button>}</div></label><ReportFilters prefix="Dashboard " asOf={asOf} setAsOf={value => value && setAsOf(value)} outlet={outlet} setOutlet={setOutlet} overdueOnly={overdueOnly} setOverdueOnly={setOverdueOnly}/></div>
+            <div className="table-controls"><div>{report.rows.length} customers · {report.invoices.length} open invoices{(search || overdueOnly || asOf !== initialDate || outlet !== 'All Outlets') && <button className="text-button ml-4" onClick={reset}>Reset filters</button>}</div><button className="text-button" aria-expanded={showAging} onClick={() => {setShowAging(!showAging);if(showAging && /^\d$/.test(sortKey)){setSortKey('name');setDirection('asc');}}}>{showAging ? 'Hide aging columns' : 'Show aging columns'}</button></div>
+            <div className="table-scroll"><table className={`aging-table ${showAging ? 'with-aging' : 'compact-table'}`}><caption className="sr-only">Customer balances by age. As of {dateLabel(asOf)}. {outlet}, USD. Outstanding includes not-yet-overdue and overdue balances.</caption><thead><tr>{sortHeader('name','Customer')}{sortHeader('total','Outstanding')}{sortHeader('overdue','Overdue')}{showAging && buckets.map((b,i) => <React.Fragment key={b}>{sortHeader(String(i),b)}</React.Fragment>)}</tr></thead><tbody>
+              {report.rows.map(c => <tr className="customer-row" key={c.id} onClick={e => {if(!e.target.closest('a') && !window.getSelection()?.toString()) window.location.hash = `customer/${c.id}`;}}><th scope="row"><CustomerIdentity customer={c}/></th><td className="numeric total-cell">{money(c.total)}</td><td className="numeric">{money(c.total-c.amounts[0])}</td>{showAging && c.amounts.map((amount,i) => <td key={i} className="numeric">{money(amount)}</td>)}</tr>)}
+              {!report.rows.length && <tr><td colSpan={showAging ? 8 : 3}><div className="empty-state"><h3>No matching open invoices</h3><p>Try another customer or invoice number.</p><button className="button" onClick={reset}>Reset filters</button></div></td></tr>}
+            </tbody><tfoot><tr><th scope="row">Grand Total</th><td className="numeric" data-testid="grand-total">{money(report.total)}</td><td className="numeric" data-testid="overdue-total">{money(report.total-report.totals[0])}</td>{showAging && report.totals.map((n,i) => <td key={i} className="numeric">{money(n)}</td>)}</tr></tfoot></table></div>
+            <div className="table-note"><span>Overdue is included in outstanding. ACH in-transit balances remain outstanding until settled.</span><button className="text-button" onClick={() => setHelpOpen(true)}>About these balances</button></div>
           </section>
         </> : <>
           <div className="page-heading profile-heading"><a href="#" className="icon-button" aria-label="Back to accounts receivable"><ArrowLeft size={23}/></a><h1>{profile.name}’s account</h1></div>
           <div className="action-bar"><p>Manage this account, pay balance, and send statements.</p><div className="flex gap-2"><button className="button" onClick={() => setToast(`Demo: payment recorded for ${profile.name}. Mock balances are unchanged.`)}>Pay account balance</button><button className="button primary" onClick={() => setToast(`Demo: statement prepared for ${profile.contact}. No email was sent.`)}>Send statement</button></div></div>
           <Summary items={[
-            ['Outstanding',profileTotal,null,'profile-total'],['Overdue',profileOverdue,null,'profile-overdue'],
+            ['Outstanding',profileTotal,'All unpaid balances','profile-total'],['Overdue',profileOverdue,'Included in outstanding','profile-overdue'],
             ['Awaiting fulfillment',profile.awaitingFulfillment,'Added to outstanding only when fulfilled','profile-awaiting'],['Available credit',profileAvailable,null,'available-credit'],['Credit limit',profile.creditLimit,null,'credit-limit'],
           ]}/>
-          <AgingSummary totals={profileAging} scope={`As of ${dateLabel(initialDate)} · All outlets`}/>
+          <AgingSummary key={profile.id} totals={profileAging} scope={`As of ${dateLabel(initialDate)} · Aged by due date`}/>
           <section className="content-section profile-content">
             <div className="contact-line"><strong>{profile.contact}</strong><span>{profile.email}</span><span>{profile.phone}</span></div>
             <div className="section-heading invoice-heading"><h2>Invoices</h2><span>Current account · All outlets</span></div>
@@ -171,9 +177,9 @@ function App() {
       <div className="modal-toolbar"><h2>Export AR aging report</h2><button className="icon-button" aria-label="Close export" onClick={() => setExportOpen(false)}><X size={20}/></button></div>
       <form onSubmit={submitExport}>
         <div className="export-body"><p className="muted">Choose the reporting date, outlet, and file format.</p>
-          <div className="export-fields"><label className="field"><span>As of date</span><input required aria-label="As of date" type="date" max={initialDate} value={exportDate} onChange={e => setExportDate(e.target.value)}/></label><label className="field"><span>Outlet</span><select required aria-label="Outlet" value={exportOutlet} onChange={e => setExportOutlet(e.target.value)}><option>All Outlets</option>{outlets.map(o => <option key={o}>{o}</option>)}</select></label></div>
-          <fieldset className="format-options"><legend>Format</legend>{[['summary','Summary CSV','One row per customer, with aging buckets and total balance.'],['detailed','Detailed CSV','One row per invoice, with due date, aging, and open balance.'],['pdf','Summary PDF','A formatted report to print or save as PDF.']].map(([value,label,description]) => <label key={value} className={`format-option ${format === value ? 'selected' : ''}`}><input type="radio" name="format" value={value} checked={format === value} onChange={() => setFormat(value)}/><span><strong>{label}</strong><small>{description}</small></span></label>)}</fieldset>
-          <div className="export-scope"><strong>Report scope</strong><p>{search.trim() ? `Search: “${search.trim()}”` : 'All customers'}{overdueOnly ? ' · Overdue customers only' : ''}</p><p>{exportReport ? `${exportReport.rows.length} customers · ${exportReport.invoices.length} invoices · ${money(exportReport.total)} outstanding` : 'Select an as-of date to calculate the report.'}</p><small>Dashboard search and overdue filters are included. Awaiting fulfillment is excluded.</small></div>
+          <div className="export-fields"><ReportFilters asOf={exportDate} setAsOf={setExportDate} outlet={exportOutlet} setOutlet={setExportOutlet} overdueOnly={exportOverdueOnly} setOverdueOnly={setExportOverdueOnly}/></div>
+          <fieldset className="format-options"><legend>Format</legend>{[['summary','Summary CSV','One row per customer, with aging buckets and outstanding balance.'],['detailed','Detailed CSV','One row per invoice, with due date, aging, and open balance.'],['pdf','Summary PDF','A formatted report to print or save as PDF.']].map(([value,label,description]) => <label key={value} className={`format-option ${format === value ? 'selected' : ''}`}><input type="radio" name="format" value={value} checked={format === value} onChange={() => setFormat(value)}/><span><strong>{label}</strong><small>{description}</small></span></label>)}</fieldset>
+          <div className="export-scope"><strong>Report scope</strong><p>{exportOverdueOnly ? 'Overdue customers only' : 'All customers'}{search.trim() && ` · Search: “${search.trim()}”`}</p><p>{exportReport ? `${exportReport.rows.length} customers · ${exportReport.invoices.length} invoices · ${money(exportReport.total)} outstanding` : 'Select an as-of date to calculate the report.'}</p><small>Dashboard search is included. Exports always include aging detail. Awaiting fulfillment is excluded.</small></div>
           <p className="prototype-note">Prototype: past dates re-age mock balances; historical payments are not reconstructed.</p>
         </div><div className="modal-actions"><button type="button" className="button" onClick={() => setExportOpen(false)}>Cancel</button><button className="button primary" type="submit" disabled={!exportDate}>{format === 'pdf' ? <Printer size={16}/> : <Download size={16}/>} {format === 'pdf' ? 'Preview PDF' : 'Download CSV'}</button></div>
       </form>

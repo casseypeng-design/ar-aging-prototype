@@ -46,6 +46,18 @@ h1 { font-size:32px; line-height:40px; font-weight:700; letter-spacing:-.5px; }
 .summary-item>small { font-size:11px; color:#69696d; }
 .summary-item:nth-child(3) { border-left:1px solid #e3e4e9; padding-left:40px; }
 .aging-overview { background:white; padding:0 48px 24px; }
+.aging-overview>summary { cursor:pointer; border-top:1px solid #e3e4e9; padding-top:16px; font-size:13px; font-weight:700; }
+.aging-overview>summary small { margin-left:16px; font-size:11px; font-weight:400; color:#69696d; }
+.aging-explanation { font-size:12px; color:#69696d; margin:18px 0; }
+.filter-row { display:grid; grid-template-columns:minmax(200px,1.3fr) 160px minmax(190px,1fr) 155px; gap:16px; align-items:end; }
+.filter-row .search-control { width:100%; }
+.table-controls { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:18px 0 8px; font-size:12px; color:#69696d; }
+.aging-table.compact-table { min-width:550px; }
+.compact-table th:first-child { width:60%; }
+.compact-table .customer-identity { width:100%; }
+.compact-table .customer-email { white-space:normal; overflow-wrap:anywhere; }
+.aging-table.with-aging { min-width:1250px; }
+.with-aging .sort-button { white-space:normal; max-width:120px; text-align:right; }
 .aging-overview-heading { border-top:1px solid #e3e4e9; padding-top:18px; display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
 .aging-overview-heading h2 { font-size:13px; font-weight:700; }
 .aging-overview-heading>span { font-size:11px; color:#69696d; }
@@ -127,13 +139,15 @@ input[type=checkbox],input[type=radio] { accent-color:#3a1afe; width:16px; heigh
 .modal-toolbar { position:sticky; top:0; background:#fff; border-bottom:1px solid #e3e4e9; padding:20px 24px; display:flex; align-items:center; justify-content:space-between; gap:20px; z-index:2; }
 .modal-toolbar h2 { font-size:20px; font-weight:700; }
 .modal-toolbar p { font-size:12px; color:#69696d; margin-top:3px; }
-.export-modal { width:560px; }
+.export-modal { width:680px; }
 .export-body { padding:24px; }
-.export-fields { display:grid; grid-template-columns:1fr 1.4fr; gap:16px; margin:24px 0; }
+.export-fields { display:grid; grid-template-columns:155px minmax(180px,1fr) 145px; gap:12px; margin:24px 0; }
 .field { display:flex; flex-direction:column; gap:8px; min-width:0; }
 .field>span { font-size:13px; font-weight:700; }
 .field input,.field select { height:44px; width:100%; background:#fff; border:1px solid #c9cacf; border-radius:6px; padding:0 11px; color:#1e1e21; min-width:0; }
 .field select { font-size:12px; }
+.field .search-control { flex:none; }
+.field .search-control input { border:0; background:transparent; padding:0; height:36px; }
 .format-options { border:0; margin:0; padding:0; }
 .format-options legend { font-size:13px; font-weight:700; margin-bottom:10px; }
 .format-option { display:flex; gap:12px; padding:14px; border:1px solid #dddfe6; border-radius:7px; margin-bottom:8px; cursor:pointer; align-items:flex-start; }
@@ -162,7 +176,7 @@ input[type=checkbox],input[type=radio] { accent-color:#3a1afe; width:16px; heigh
 .print-table { width:100%; border-collapse:collapse; font-size:10px; font-variant-numeric:tabular-nums; }
 .print-table th,.print-table td { padding:12px 7px; border-bottom:1px solid #ddd; text-align:right; white-space:nowrap; }
 .print-table th:first-child { text-align:left; white-space:normal; min-width:150px; }
-.print-table thead th { background:#f0f0f4; font-size:9px; }
+.print-table thead th { background:#f0f0f4; font-size:9px; white-space:normal; }
 .print-table tbody th { font-weight:400; }
 .print-table tfoot { font-weight:700; background:#f0f0f4; }
 .print-notes { margin-top:20px; color:#69696d; font-size:10px; line-height:16px; }
@@ -176,6 +190,7 @@ input[type=checkbox],input[type=radio] { accent-color:#3a1afe; width:16px; heigh
 @media(max-width:1250px) { .page-heading,.summary-strip,.action-bar,.aging-overview { padding-left:28px; padding-right:28px; } .content-section { padding-left:28px; padding-right:28px; } .page-footer { padding-left:28px; padding-right:28px; } .action-bar { flex-wrap:wrap; gap:14px; } .profile-heading { padding-left:12px; } }
 @media(max-width:1050px) { .sidebar { width:64px; } .secondary-nav { display:none; } .main-content { margin-left:64px; } .summary-strip { gap:24px 32px; } }
 @media(max-width:700px) {
+  .filter-row { grid-template-columns:1fr 1fr; gap:14px; } .filter-row .search-field { grid-column:1 / -1; } .aging-overview>summary small { display:block; margin:8px 0 0 16px; } .table-controls { flex-wrap:wrap; }
   .aging-overview { padding:0 16px 20px; } .aging-overview-values { grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; } .aging-overview-heading { align-items:flex-start; flex-direction:column; } .dashboard-date-filters { gap:16px; } .dashboard-date-filters .field:first-child { width:145px; } .dashboard-date-filters .field:nth-child(2) { flex:1; min-width:140px; }
   .topbar { padding:0 16px; } .brand { font-size:20px; } .top-user,.top-link,.demo-chip { display:none; } .sidebar { display:none; } .main-content { margin-left:0; }
   .page-heading { padding:24px 16px; min-height:0; } h1 { font-size:26px; line-height:34px; } .action-bar { padding:16px; } .action-bar p { font-size:13px; line-height:19px; } .summary-strip { padding:22px 16px; gap:24px; } .summary-item>strong { font-size:20px; } .summary-item>span { font-size:12px; } .summary-item:nth-child(3) { padding-left:0; border:0; }

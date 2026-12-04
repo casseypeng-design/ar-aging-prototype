@@ -16,8 +16,8 @@ npm run dev
 - 12 B2B customers, 28 open invoices, 3 outlets; partial payments and 3 ACH in-transit invoices.
 - Clean, sortable customer aging summaries with customer/invoice search, date, outlet, and optional overdue filter. Customer cells include initials thumbnails and email; clicking a row opens the account, with a name link for keyboard navigation.
 - Outstanding, Overdue, and Awaiting fulfillment totals in a profile-style summary strip.
-- Aging overview shows all five buckets on the dashboard and customer page. Dashboard table includes an Overdue subtotal (already included in total balance).
-- Export report dialog groups required as-of date, outlet, and CSV/PDF format. Dashboard date/outlet are copied into the dialog; changes there affect only the export.
+- Aging overview is collapsible and closed by default on dashboard and customer page. Default table columns are Customer, Outstanding, and Overdue. Show aging columns reveals the five buckets; exports always include them.
+- Dashboard has a single desktop row with Search, As of date, Outlet, and Customers (All customers / Overdue only). Export uses the same three filter controls, prefilled from the dashboard; edits there affect only the export. Search carries through separately.
 - Browser CSV downloads (summary and detailed) using export settings plus the active dashboard filters.
 - Accountant-style summary print preview and native Print / Save as PDF.
 - Clicking a customer opens a full account page with contact information, invoices, aging, credit amounts, and simulated actions. Hash navigation supports browser back and reload.
@@ -28,7 +28,7 @@ npm run dev
 
 - USD only. Dates are seeded relative to the local day when the app loads; the fixture remains stable until reload.
 - As-of changes re-age current mock balances. Invoices issued later than the selected date are excluded. Historical payments, credits, and write-offs are not reconstructed.
-- Due today is Current. 90+ means **more than** 90 days past due.
+- Outstanding = not-yet-overdue + overdue balances. Not yet overdue includes due today. All day buckets explicitly say overdue; Over 90 days means day 91 onward. Due-date basis confirmed against Xero's public AR aging guide: https://www.xero.com/us/guides/accounts-receivable-aging-report/ (AI domain review, not human accountant approval).
 - Partially paid invoices age their remaining balance. ACH in-transit amounts stay outstanding until settled; the full marked invoice balance is considered in transit for this mock.
 - Overdue Only filters customers, retaining current invoices for customers who also owe overdue amounts.
 - Invoice-number search includes matching invoices only. Customer-name search includes that customer's invoices. All filters combine.

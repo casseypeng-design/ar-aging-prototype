@@ -1,5 +1,5 @@
 export const outlets = ['Downtown Flagship (AZ)', 'North Warehouse (PD)', 'Westside Supply (WS)'];
-export const buckets = ['Current', '1–30 Days', '31–60 Days', '61–90 Days', '90+ Days'];
+export const buckets = ['Not yet overdue', '1–30 days overdue', '31–60 days overdue', '61–90 days overdue', 'Over 90 days overdue'];
 export const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -107,6 +107,6 @@ export function buildReport(invoices, { asOf, outlet = 'All Outlets', search = '
 export function makeCsv(report, detailed = false) {
   const rows = detailed
     ? [['Customer', 'Outlet', 'Invoice #', 'Issue Date', 'Due Date', 'Days Past Due', 'Bucket', 'Open Balance', 'Status', 'ACH In-Transit'], ...report.invoices.map(i => [i.customerName,i.outlet,i.invoiceNumber,i.issueDate,i.dueDate,Math.max(0,i.days),buckets[i.bucket],(i.cents/100).toFixed(2),i.status,i.inTransit ? 'Yes' : 'No'])]
-    : [['Customer','Current','1–30 Days','31–60 Days','61–90 Days','90+ Days','Total'], ...report.rows.map(c => [c.name,...c.amounts.map(n => (n/100).toFixed(2)),(c.total/100).toFixed(2)])];
+    : [['Customer',...buckets,'Outstanding'], ...report.rows.map(c => [c.name,...c.amounts.map(n => (n/100).toFixed(2)),(c.total/100).toFixed(2)])];
   return '\uFEFF' + rows.map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\r\n');
 }
