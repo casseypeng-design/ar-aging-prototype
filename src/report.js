@@ -64,6 +64,17 @@ export function createInvoices(anchor = today()) {
   });
 }
 
+export function createPendingOrders(anchor = today()) {
+  return customers.filter(c => c.awaitingFulfillment > 0).map(c => ({
+    customerId: c.id, outlet: outlets[(Number(c.id.slice(2)) - 1001) % 3],
+    createdOn: shiftDate(anchor, -7), cents: c.awaitingFulfillment,
+  }));
+}
+
+export function pendingTotal(orders, { asOf, outlet = 'All Outlets', customerIds }) {
+  return orders.filter(o => o.createdOn <= asOf && (outlet === 'All Outlets' || o.outlet === outlet) && customerIds.includes(o.customerId)).reduce((sum,o) => sum + o.cents,0);
+}
+
 export function ageInvoice(invoice, asOf) {
   const days = daysPastDue(asOf, invoice.dueDate);
   return { ...invoice, days, bucket: bucketIndex(days), cents: Math.round(invoice.openBalance * 100),
@@ -86,7 +97,7 @@ export function buildReport(invoices, { asOf, outlet = 'All Outlets', search = '
   }
   const rows = [...grouped.values()].filter(c => !overdueOnly || c.total - c.amounts[0] > 0);
   rows.sort((a,b) => {
-    const value = sortKey === 'name' ? a.name.localeCompare(b.name) : sortKey === 'total' ? a.total - b.total : a.amounts[Number(sortKey)] - b.amounts[Number(sortKey)];
+    const value = sortKey === 'name' ? a.name.localeCompare(b.name) : sortKey === 'total' ? a.total - b.total : sortKey === 'overdue' ? (a.total-a.amounts[0])-(b.total-b.amounts[0]) : a.amounts[Number(sortKey)] - b.amounts[Number(sortKey)];
     return (direction === 'asc' ? 1 : -1) * value;
   });
   const totals = rows.reduce((acc,c) => acc.map((n,i) => n + c.amounts[i]), [0,0,0,0,0]);

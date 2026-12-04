@@ -11,8 +11,17 @@ test('clean dashboard, summary totals, customer page and browser back', async ({
   await expect(page.getByTestId('awaiting')).toHaveText('$8,650.00');
   await expect(page.getByTestId('grand-total')).toHaveText('$63,720.00');
   await expect(page.getByRole('button',{name:'Expand All'})).toHaveCount(0);
-  await expect(page.getByLabel('As of date',{exact:true})).toHaveCount(0);
-  await page.screenshot({path:'test-results/dashboard-v2.png',fullPage:true});
+  await expect(page.getByLabel('Dashboard as of date',{exact:true})).toBeVisible();
+  await expect(page.getByTestId('aging-0')).toHaveText('$25,955.75');
+  await expect(page.getByTestId('overdue-total')).toHaveText('$37,764.25');
+  await expect(page.getByRole('heading',{name:'Customer balances'})).toHaveCount(0);
+  await expect(page.getByText('View profile',{exact:true})).toHaveCount(0);
+  await expect(page.locator('.customer-thumbnail')).toHaveCount(12);
+  await expect(page.locator('.customer-email').first()).toContainText('accounts@');
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await expect(page.getByRole('dialog')).toContainText('settings screen is outside');
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await page.screenshot({path:'test-results/dashboard-v3.png',fullPage:true});
   await page.getByRole('checkbox',{name:'Overdue only'}).check();
   await expect(page.locator('.customer-row')).toHaveCount(11);
   await page.getByRole('button',{name:'Reset filters',exact:true}).click();
@@ -20,22 +29,24 @@ test('clean dashboard, summary totals, customer page and browser back', async ({
   await page.getByRole('button',{name:'Total balance',exact:true}).click();
   await expect(page.locator('.customer-row').first()).toContainText('Pinnacle Home Builders');
   await page.getByLabel('Search customers or invoices').fill('Copper');
-  await page.getByRole('link',{name:'View profile for Copper Ridge Construction'}).click();
+  await page.locator('.customer-row').first().locator('td').first().click();
   await expect(page.getByRole('heading',{name:'Copper Ridge Construction’s account'})).toBeVisible();
   await expect(page.getByTestId('profile-awaiting')).toHaveText('$1,250.00');
   await expect(page.getByTestId('available-credit')).toHaveText('$15,500.00');
+  await expect(page.getByTestId('aging-4')).toHaveText('$2,150.00');
   await expect(page.locator('.account-table tbody tr')).toHaveCount(3);
   await page.getByRole('button',{name:'Send statement',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('No email was sent');
   await page.getByRole('button',{name:'Pay account balance',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('Mock balances are unchanged');
   await page.getByRole('button',{name:'Dismiss notification'}).click();
-  await page.screenshot({path:'test-results/customer-page-v2.png',fullPage:true});
+  await page.screenshot({path:'test-results/customer-page-v3.png',fullPage:true});
   await page.reload();
   await expect(page.getByRole('heading',{name:'Copper Ridge Construction’s account'})).toBeVisible();
   await page.getByRole('link',{name:'Back to accounts receivable'}).click();
   await expect(page.getByRole('heading',{name:'Accounts receivable',exact:true})).toBeVisible();
-  await page.getByRole('link',{name:'View profile for Copper Ridge Construction'}).click();
+  await page.getByRole('link',{name:'Copper Ridge Construction',exact:true}).focus();
+  await page.keyboard.press('Enter');
   await page.goBack();
   await expect(page.getByRole('heading',{name:'Accounts receivable',exact:true})).toBeVisible();
   expect(errors).toEqual([]);
@@ -67,6 +78,28 @@ test('export settings validate and generate filtered CSVs without changing dashb
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button',{name:'Export report',exact:true})).toBeFocused();
   await expect(page.getByTestId('grand-total')).toHaveText('$2,150.00');
+});
+
+test('dashboard date and outlet update overview and prefill export; export edits are independent', async ({page}) => {
+  await page.goto('/');
+  await page.getByLabel('Dashboard outlet').selectOption('North Warehouse (PD)');
+  await expect(page.getByTestId('total')).toHaveText('$21,993.50');
+  await expect(page.getByTestId('awaiting')).toHaveText('$2,750.00');
+  const date = await page.getByLabel('Dashboard as of date').inputValue();
+  await page.getByRole('button',{name:'Export report',exact:true}).click();
+  await expect(page.getByLabel('Outlet',{exact:true})).toHaveValue('North Warehouse (PD)');
+  await expect(page.getByLabel('As of date',{exact:true})).toHaveValue(date);
+  await page.getByLabel('Outlet',{exact:true}).selectOption('Westside Supply (WS)');
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(page.getByLabel('Dashboard outlet')).toHaveValue('North Warehouse (PD)');
+  await expect(page.getByTestId('total')).toHaveText('$21,993.50');
+  await page.getByLabel('Dashboard as of date').fill('2020-01-01');
+  await expect(page.getByTestId('total')).toHaveText('$0.00');
+  await expect(page.getByTestId('awaiting')).toHaveText('$0.00');
+  await expect(page.getByTestId('aging-0')).toHaveText('$0.00');
+  await page.getByRole('button',{name:'Reset filters',exact:true}).first().click();
+  await page.getByRole('button',{name:'Overdue',exact:true}).click();
+  await expect(page.locator('.customer-row').first()).toContainText('Westside Tile & Stone');
 });
 
 test('PDF retains chosen date/outlet and prints cleanly; mobile fits', async ({page}) => {

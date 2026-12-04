@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bucketIndex, buildReport, createInvoices, customers, daysPastDue, makeCsv, outlets } from '../src/report.js';
+import { bucketIndex, buildReport, createInvoices, createPendingOrders, pendingTotal, customers, daysPastDue, makeCsv, outlets } from '../src/report.js';
 
 const asOf = '2026-12-02';
 const invoices = createInvoices(asOf);
@@ -64,4 +64,15 @@ test('sorting and empty filtered export', () => {
   const empty = buildReport(invoices,{asOf,search:'not a customer'});
   assert.equal(empty.total,0);
   assert.equal(makeCsv(empty).split('\r\n').length,1);
+});
+
+test('pending orders respect outlet and date without adding to aged AR', () => {
+  const orders = createPendingOrders(asOf);
+  const customerIds = customers.map(c => c.id);
+  assert.equal(pendingTotal(orders,{asOf,customerIds}),865000);
+  assert.equal(pendingTotal(orders,{asOf,outlet:outlets[1],customerIds}),275000);
+  assert.equal(pendingTotal(orders,{asOf:'2020-01-01',customerIds}),0);
+  const report = buildReport(invoices,{asOf,sortKey:'overdue',direction:'desc'});
+  assert.ok(report.rows.every((c,i) => !i || report.rows[i-1].total-report.rows[i-1].amounts[0] >= c.total-c.amounts[0]));
+  assert.equal(report.total,6372000);
 });

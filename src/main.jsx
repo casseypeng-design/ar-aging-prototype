@@ -4,10 +4,11 @@ import { ArrowDown, ArrowLeft, ArrowUp, Bell, Building2, ChartColumn, Check, Che
 import '@fontsource/lato/400.css';
 import '@fontsource/lato/700.css';
 import './styles.css';
-import { ageInvoice, buckets, buildReport, createInvoices, customers, dateLabel, makeCsv, money, outlets, today } from './report.js';
+import { ageInvoice, buckets, buildReport, createInvoices, createPendingOrders, pendingTotal, customers, dateLabel, makeCsv, money, outlets, today } from './report.js';
 
 const invoices = createInvoices();
 const initialDate = today();
+const pendingOrders = createPendingOrders(initialDate);
 const profileFromHash = () => customers.find(c => `#customer/${c.id}` === window.location.hash) || null;
 
 function Modal({ children, onClose, label, className = '' }) {
@@ -44,6 +45,15 @@ function Summary({ items }) {
   return <section className="summary-strip" aria-label="Account summary">{items.map(([label,amount,detail,id]) => <div className="summary-item" key={label}><span>{label}</span><strong data-testid={id}>{money(amount)}</strong>{detail && <small>{detail}</small>}</div>)}</section>;
 }
 
+function AgingSummary({ totals, scope }) {
+  return <section className="aging-overview" aria-label="Aging summary"><div className="aging-overview-heading"><h2>Aging summary</h2>{scope && <span>{scope}</span>}</div><div className="aging-overview-values">{buckets.map((label,i) => <div key={label}><span>{label}</span><strong data-testid={`aging-${i}`}>{money(totals[i])}</strong><small>{i === 0 ? 'Not yet overdue' : i === 4 ? 'More than 90 days overdue' : `${['','1–30','31–60','61–90'][i]} days overdue`}</small></div>)}</div></section>;
+}
+
+function CustomerIdentity({ customer }) {
+  const initials = customer.name.split(/\s+/).filter(s => s !== '&').slice(0,2).map(s => s[0]).join('');
+  return <div className="customer-identity"><span className="customer-thumbnail" aria-hidden="true">{initials}</span><div><a href={`#customer/${customer.id}`} className="customer-link">{customer.name}</a><span className="customer-email" title={customer.email}>{customer.email}</span></div></div>;
+}
+
 function PrintDocument({ snapshot }) {
   const {report,asOf,outlet,search,overdueOnly} = snapshot;
   return <article className="print-document">
@@ -60,6 +70,8 @@ function PrintDocument({ snapshot }) {
 }
 
 function App() {
+  const [asOf, setAsOf] = useState(initialDate);
+  const [outlet, setOutlet] = useState('All Outlets');
   const [search, setSearch] = useState('');
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [sortKey, setSortKey] = useState('name');
@@ -72,13 +84,15 @@ function App() {
   const [invoiceSearch, setInvoiceSearch] = useState('');
   const [printSnapshot, setPrintSnapshot] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState('');
-  const report = buildReport(invoices, {asOf:initialDate,search,overdueOnly,sortKey,direction});
+  const report = buildReport(invoices, {asOf,outlet,search,overdueOnly,sortKey,direction});
   const exportReport = exportDate ? buildReport(invoices, {asOf:exportDate,outlet:exportOutlet,search,overdueOnly,sortKey,direction}) : null;
-  const awaiting = report.rows.reduce((sum,c) => sum+c.awaitingFulfillment,0);
+  const awaiting = pendingTotal(pendingOrders, {asOf,outlet,customerIds:(search.trim() || overdueOnly ? report.rows : customers).map(c => c.id)});
   const profileInvoices = profile ? invoices.filter(i => i.customerId === profile.id).map(i => ageInvoice(i, initialDate)) : [];
   const profileTotal = profileInvoices.reduce((n,i) => n+i.cents,0);
   const profileOverdue = profileInvoices.filter(i => i.days > 0).reduce((n,i) => n+i.cents,0);
+  const profileAging = profileInvoices.reduce((totals,i) => {totals[i.bucket] += i.cents;return totals;},[0,0,0,0,0]);
   const profileAvailable = profile ? Math.max(0,profile.creditLimit-profileTotal-profile.awaitingFulfillment) : 0;
   const shownInvoices = profileInvoices.filter(i => `${i.invoiceNumber} ${i.outlet}`.toLowerCase().includes(invoiceSearch.trim().toLowerCase()));
 
@@ -88,10 +102,10 @@ function App() {
     window.addEventListener('hashchange',navigate);
     return () => window.removeEventListener('hashchange',navigate);
   }, []);
-  const reset = () => {setSearch('');setOverdueOnly(false);};
+  const reset = () => {setSearch('');setOverdueOnly(false);setAsOf(initialDate);setOutlet('All Outlets');};
   const backToDashboard = () => {window.location.hash = '';};
   const sort = key => {setSortKey(key);setDirection(sortKey === key && direction === 'asc' ? 'desc' : 'asc');};
-  const openExport = () => {setExportDate(initialDate);setExportOutlet('All Outlets');setFormat('summary');setExportOpen(true);};
+  const openExport = () => {setExportDate(asOf);setExportOutlet(outlet);setFormat('summary');setExportOpen(true);};
   const submitExport = e => {
     e.preventDefault();
     if (!exportReport) return;
@@ -112,34 +126,36 @@ function App() {
   const sortHeader = (key,label) => <th scope="col" aria-sort={sortKey === key ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'}><button onClick={() => sort(key)} className={`sort-button ${key === 'name' ? '' : 'justify-end'}`}>{label}{sortKey === key && (direction === 'asc' ? <ArrowUp size={13}/> : <ArrowDown size={13}/>)}</button></th>;
 
   return <>
-    <div className="app-shell" inert={exportOpen || printSnapshot || helpOpen ? true : undefined}>
+    <div className="app-shell" inert={exportOpen || printSnapshot || helpOpen || settingsOpen ? true : undefined}>
       <header className="topbar"><div className="brand"><svg width="23" height="30" viewBox="0 0 24 32" aria-hidden="true"><path d="M13 2 4 17q-3 5 2 10t9-1l6-10M15 8 9 18q-2 3 1 5t5-1l5-8M17 13l-5 8" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/></svg><span>lightspeed</span></div><div className="flex items-center gap-6"><span className="demo-chip">Design prototype</span><button className="top-link" onClick={() => setHelpOpen(true)}>Help</button><button className="top-link" aria-label="Notifications" onClick={() => setToast('You’re all caught up. No new notifications.')}><Bell size={17}/></button><span className="top-user">Rachel</span></div></header>
       <aside className="sidebar"><nav className="icon-rail" aria-label="Main navigation">{[[Home,'Home'],[ShoppingCart,'Sell'],[Package,'Sales'],[ChartColumn,'Reporting'],[Tag,'Catalog'],[Wrench,'Services'],[Building2,'Inventory'],[Users,'Customers'],[CreditCard,'Finance'],[Settings,'Setup']].map(([Icon,label]) => <button key={label} title={label} aria-label={label} className={label === 'Customers' ? 'rail-active' : ''} onClick={() => label === 'Customers' ? backToDashboard() : setToast(`${label} is outside this AR prototype.`)}><Icon size={20}/></button>)}<PanelLeftClose size={19} className="mt-auto mb-5 self-center text-gray-500"/></nav><nav className="secondary-nav" aria-label="Customers"><button onClick={() => setToast('Customer management is outside this AR prototype.')}>Customers</button><button onClick={() => setToast('Customer groups are outside this AR prototype.')}>Groups</button><a className="nav-parent" href="#" aria-current={profile ? undefined : 'page'}>Accounts receivable</a><div className="sidebar-store"><Building2 size={18}/><div><strong>Sonoran Supply Co.</strong><span>3 outlets · USD</span></div></div></nav></aside>
       <main className="main-content">
         {!profile ? <>
           <div className="page-heading"><h1>Accounts receivable</h1></div>
-          <div className="action-bar"><p>Manage customer balances and export an AR aging report.</p><button className="button primary" onClick={openExport}><Download size={16}/>Export report</button></div>
+          <div className="action-bar"><p>Manage customer balances and export an AR aging report.</p><div className="flex gap-2"><button className="button" onClick={() => setSettingsOpen(true)}><Settings size={16}/>Settings</button><button className="button primary" onClick={openExport}><Download size={16}/>Export report</button></div></div>
           <Summary items={[
             ['Outstanding',report.total,`${report.rows.length} customers · ${report.invoices.length} open invoices`,'total'],
             ['Overdue',report.total-report.totals[0],'Included in outstanding','overdue'],
-            ['Awaiting fulfillment',awaiting,'Not included in outstanding','awaiting'],
+            ['Awaiting fulfillment',awaiting,'Added to outstanding only when fulfilled','awaiting'],
           ]}/>
+          <AgingSummary totals={report.totals}/>
           <section className="content-section" aria-label="Customer balances">
-            <div className="section-heading"><h2>Customer balances</h2><span>As of {dateLabel(initialDate)} · All outlets · USD</span></div>
-            <div className="dashboard-filters"><div className="search-control"><Search size={17}/><input aria-label="Search customers or invoices" placeholder="Search by customer name or invoice #" value={search} onChange={e => setSearch(e.target.value)}/>{search && <button aria-label="Clear search" onClick={() => setSearch('')}><X size={16}/></button>}</div><label className="checkbox-control"><input type="checkbox" checked={overdueOnly} onChange={e => setOverdueOnly(e.target.checked)}/>Overdue only</label>{(search || overdueOnly) && <button className="text-button" onClick={reset}>Reset filters</button>}</div>
-            <div className="table-scroll"><table className="aging-table"><caption className="sr-only">Customer balances by age. As of {dateLabel(initialDate)}. All outlets, USD.</caption><thead><tr>{sortHeader('name','Customer')}{buckets.map((b,i) => <React.Fragment key={b}>{sortHeader(String(i),b)}</React.Fragment>)}{sortHeader('total','Total balance')}<th><span className="sr-only">Customer profile</span></th></tr></thead><tbody>
-              {report.rows.map(c => <tr className="customer-row" key={c.id}><th scope="row">{c.name}</th>{c.amounts.map((amount,i) => <td key={i} className="numeric">{money(amount)}</td>)}<td className="numeric total-cell">{money(c.total)}</td><td><a className="profile-link" href={`#customer/${c.id}`} aria-label={`View profile for ${c.name}`}>View profile<ChevronRight size={13}/></a></td></tr>)}
+            <div className="dashboard-date-filters"><label className="field"><span>As of date</span><input required aria-label="Dashboard as of date" type="date" max={initialDate} value={asOf} onChange={e => {if(e.target.value && e.target.value <= initialDate) setAsOf(e.target.value);}}/></label><label className="field"><span>Outlet</span><select aria-label="Dashboard outlet" value={outlet} onChange={e => setOutlet(e.target.value)}><option>All Outlets</option>{outlets.map(o => <option key={o}>{o}</option>)}</select></label><label className="checkbox-control"><input type="checkbox" checked={overdueOnly} onChange={e => setOverdueOnly(e.target.checked)}/>Overdue only</label>{(search || overdueOnly || asOf !== initialDate || outlet !== 'All Outlets') && <button className="text-button" onClick={reset}>Reset filters</button>}</div>
+            <div className="dashboard-filters"><div className="search-control"><Search size={17}/><input aria-label="Search customers or invoices" placeholder="Search by customer name or invoice #" value={search} onChange={e => setSearch(e.target.value)}/>{search && <button aria-label="Clear search" onClick={() => setSearch('')}><X size={16}/></button>}</div></div>
+            <div className="table-scroll"><table className="aging-table"><caption className="sr-only">Customer balances by age. As of {dateLabel(asOf)}. {outlet}, USD. Overdue is included in total balance.</caption><thead><tr>{sortHeader('name','Customer')}{buckets.map((b,i) => <React.Fragment key={b}>{sortHeader(String(i),b)}</React.Fragment>)}{sortHeader('overdue','Overdue')}{sortHeader('total','Total balance')}</tr></thead><tbody>
+              {report.rows.map(c => <tr className="customer-row" key={c.id} onClick={e => {if(!e.target.closest('a') && !window.getSelection()?.toString()) window.location.hash = `customer/${c.id}`;}}><th scope="row"><CustomerIdentity customer={c}/></th>{c.amounts.map((amount,i) => <td key={i} className="numeric">{money(amount)}</td>)}<td className="numeric overdue-cell">{money(c.total-c.amounts[0])}</td><td className="numeric total-cell">{money(c.total)}</td></tr>)}
               {!report.rows.length && <tr><td colSpan={8}><div className="empty-state"><h3>No matching open invoices</h3><p>Try another customer or invoice number.</p><button className="button" onClick={reset}>Reset filters</button></div></td></tr>}
-            </tbody><tfoot><tr><th scope="row">Grand Total</th>{report.totals.map((n,i) => <td key={i} className="numeric">{money(n)}</td>)}<td className="numeric" data-testid="grand-total">{money(report.total)}</td><td/></tr></tfoot></table></div>
-            <div className="table-note"><span>{report.rows.length} customers · ACH in-transit balances remain outstanding until settled.</span><button className="text-button" onClick={() => setHelpOpen(true)}>About these balances</button></div>
+            </tbody><tfoot><tr><th scope="row">Grand Total</th>{report.totals.map((n,i) => <td key={i} className="numeric">{money(n)}</td>)}<td className="numeric" data-testid="overdue-total">{money(report.total-report.totals[0])}</td><td className="numeric" data-testid="grand-total">{money(report.total)}</td></tr></tfoot></table></div>
+            <div className="table-note"><span>{report.rows.length} customers · Overdue is included in total balance. ACH in-transit balances remain outstanding until settled.</span><button className="text-button" onClick={() => setHelpOpen(true)}>About these balances</button></div>
           </section>
         </> : <>
           <div className="page-heading profile-heading"><a href="#" className="icon-button" aria-label="Back to accounts receivable"><ArrowLeft size={23}/></a><h1>{profile.name}’s account</h1></div>
           <div className="action-bar"><p>Manage this account, pay balance, and send statements.</p><div className="flex gap-2"><button className="button" onClick={() => setToast(`Demo: payment recorded for ${profile.name}. Mock balances are unchanged.`)}>Pay account balance</button><button className="button primary" onClick={() => setToast(`Demo: statement prepared for ${profile.contact}. No email was sent.`)}>Send statement</button></div></div>
           <Summary items={[
             ['Outstanding',profileTotal,null,'profile-total'],['Overdue',profileOverdue,null,'profile-overdue'],
-            ['Awaiting fulfillment',profile.awaitingFulfillment,null,'profile-awaiting'],['Available credit',profileAvailable,null,'available-credit'],['Credit limit',profile.creditLimit,null,'credit-limit'],
+            ['Awaiting fulfillment',profile.awaitingFulfillment,'Added to outstanding only when fulfilled','profile-awaiting'],['Available credit',profileAvailable,null,'available-credit'],['Credit limit',profile.creditLimit,null,'credit-limit'],
           ]}/>
+          <AgingSummary totals={profileAging} scope={`As of ${dateLabel(initialDate)} · All outlets`}/>
           <section className="content-section profile-content">
             <div className="contact-line"><strong>{profile.contact}</strong><span>{profile.email}</span><span>{profile.phone}</span></div>
             <div className="section-heading invoice-heading"><h2>Invoices</h2><span>Current account · All outlets</span></div>
@@ -163,7 +179,8 @@ function App() {
       </form>
     </Modal>}
     {printSnapshot && <Modal label="Print preview" className="print-modal" onClose={() => setPrintSnapshot(null)}><div className="modal-toolbar"><div><h2>Print preview</h2><p>AR aging summary · {printSnapshot.report.rows.length} customers</p></div><div className="flex gap-2"><button className="button" onClick={() => {setPrintSnapshot(null);setExportOpen(true);}}>Back</button><button className="button primary" onClick={() => window.print()}><Printer size={16}/>Print / Save as PDF</button><button className="icon-button" aria-label="Close print preview" onClick={() => setPrintSnapshot(null)}><X size={20}/></button></div></div><PrintDocument snapshot={printSnapshot}/></Modal>}
-    {helpOpen && <Modal label="About these balances" className="help-modal" onClose={() => setHelpOpen(false)}><div className="modal-toolbar"><h2>About these balances</h2><button className="icon-button" aria-label="Close report information" onClick={() => setHelpOpen(false)}><X size={20}/></button></div><div className="help-content"><CircleHelp size={25}/><h3>The dashboard shows today’s balances</h3><p>Aging is part of Accounts receivable. Each customer has one summary row. View profile opens the customer account and its invoices.</p><h3>Export a dated report</h3><p>Export report groups the required as-of date and outlet with the format choice. Today and All Outlets are selected by default. Search and overdue filters carry into the export and are shown in its scope. Export settings do not change the live dashboard.</p><h3>What the amounts include</h3><p>Outstanding includes the remaining balance of issued invoices, including ACH in-transit amounts until settlement. Overdue is part of outstanding. Awaiting fulfillment is a separate mock order balance: excluded from outstanding and aging, but reserved against available credit. Confirm this treatment with the production ledger.</p><h3>Aging and filters</h3><p>Due today is Current. 90+ means more than 90 days past due. Overdue only keeps customers with overdue balances, including their current invoices. Invoice-number search limits issued balances to matching invoices; awaiting fulfillment remains the separate order balance of matching customers.</p><h3>Estimation assumptions</h3><p>12 fictional customers, 28 invoices, USD only. Dates are seeded when the app loads. Past as-of dates re-age current mock balances and exclude invoices not yet issued; historical payments, credits, and write-offs are not reconstructed. Account actions show mock confirmations.</p></div></Modal>}
+    {settingsOpen && <Modal label="Accounts receivable settings" className="help-modal" onClose={() => setSettingsOpen(false)}><div className="modal-toolbar"><h2>Accounts receivable settings</h2><button className="icon-button" aria-label="Close settings" onClick={() => setSettingsOpen(false)}><X size={20}/></button></div><div className="help-content"><p>This button leads to existing accounts receivable settings in the product. The settings screen is outside this aging-report prototype.</p></div><div className="modal-actions"><button className="button primary" onClick={() => setSettingsOpen(false)}>Done</button></div></Modal>}
+    {helpOpen && <Modal label="About these balances" className="help-modal" onClose={() => setHelpOpen(false)}><div className="modal-toolbar"><h2>About these balances</h2><button className="icon-button" aria-label="Close report information" onClick={() => setHelpOpen(false)}><X size={20}/></button></div><div className="help-content"><CircleHelp size={25}/><h3>View balances by date and outlet</h3><p>The dashboard defaults to today and All Outlets. Date, outlet, search, and overdue filters update the overview and customer table. Click a customer row or use its name link to open the account page. Customer accounts show today's full balance across all outlets, with their own aging summary.</p><h3>Export the view</h3><p>Export opens with your dashboard date and outlet selected. You can change them for the export without changing the dashboard. Search and overdue filters carry through. Summary CSV and PDF show aging buckets and total; the dashboard's Overdue column is a subtotal of the overdue buckets, not an additional amount.</p><h3>What the amounts include</h3><p>Outstanding includes remaining invoice balances, including ACH in-transit until settlement. Overdue is included in outstanding. Awaiting fulfillment is added to outstanding only when fulfilled, and reserves available credit in this prototype. Pending orders are scoped by outlet, creation date, and matching customers.</p><h3>Aging and filters</h3><p>Due today is Current. 90+ means more than 90 days past due. Overdue only keeps customers with overdue balances, including their current invoices. Invoice-number search narrows issued invoices; awaiting fulfillment remains the separate pending-order balance for matching customers.</p><h3>Estimation assumptions</h3><p>12 fictional customers, 28 invoices, USD only. Past dates re-age mock balances and exclude invoices or orders not yet created; historical payments, credits, fulfillment events, and write-offs are not reconstructed. Account actions show mock confirmations.</p></div></Modal>}
     {toast && <div className="toast" role="status"><Check size={18}/><span>{toast}</span><button aria-label="Dismiss notification" onClick={() => setToast('')}><X size={16}/></button></div>}
   </>;
 }

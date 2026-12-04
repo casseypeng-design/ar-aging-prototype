@@ -14,12 +14,14 @@ npm run dev
 ## Included
 
 - 12 B2B customers, 28 open invoices, 3 outlets; partial payments and 3 ACH in-transit invoices.
-- Clean, sortable customer aging summaries with customer/invoice search and overdue filter.
+- Clean, sortable customer aging summaries with customer/invoice search, date, outlet, and optional overdue filter. Customer cells include initials thumbnails and email; clicking a row opens the account, with a name link for keyboard navigation.
 - Outstanding, Overdue, and Awaiting fulfillment totals in a profile-style summary strip.
-- Export report dialog groups required as-of date, outlet, and CSV/PDF format. Today and All Outlets are defaults.
+- Aging overview shows all five buckets on the dashboard and customer page. Dashboard table includes an Overdue subtotal (already included in total balance).
+- Export report dialog groups required as-of date, outlet, and CSV/PDF format. Dashboard date/outlet are copied into the dialog; changes there affect only the export.
 - Browser CSV downloads (summary and detailed) using export settings plus the active dashboard filters.
 - Accountant-style summary print preview and native Print / Save as PDF.
-- View profile opens a full customer account page with contact information, invoices, credit amounts, and simulated actions. Hash navigation supports browser back and reload.
+- Clicking a customer opens a full account page with contact information, invoices, aging, credit amounts, and simulated actions. Hash navigation supports browser back and reload.
+- Secondary Settings button opens an explicit placeholder for the existing product settings destination; no new settings behavior is proposed.
 - Responsive layout, keyboard focus trapping in dialogs, Escape dismissal, status announcements.
 
 ## Estimation assumptions
@@ -31,9 +33,10 @@ npm run dev
 - Overdue Only filters customers, retaining current invoices for customers who also owe overdue amounts.
 - Invoice-number search includes matching invoices only. Customer-name search includes that customer's invoices. All filters combine.
 - Customer profiles explicitly show today's whole account across all outlets, independently of report filters.
-- Dashboard always shows today and all outlets. Date and outlet are report-only settings and do not change the dashboard. Future dates are not accepted for reporting.
+- Dashboard defaults to today and all outlets. Date/outlet changes recalculate its totals and aging. Future dates are not accepted for reporting.
 - Awaiting fulfillment is $8,650 in separate mock unfulfilled orders. It is excluded from outstanding and aging, and reserves available credit. Validate this accounting treatment; it is not an assertion about the production ledger.
 - Search scopes issued balances; awaiting fulfillment is the separate order balance of matching customers, not an invoice-level amount.
+- Pending orders have outlet and creation-date fixtures so the awaiting amount respects dashboard scope. Pending amounts remain excluded from aged AR. Helper copy: “Added to outstanding only when fulfilled”.
 - Statement/payment actions show mock confirmations without altering data.
 - PDF is the summary report; CSV detailed provides invoice-level handoff.
 
