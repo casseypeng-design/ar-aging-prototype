@@ -1,6 +1,6 @@
 # Exportable AR Aging Report
 
-React + Tailwind CSS single-page estimation prototype in a Lightspeed Retail X-Series-style shell. All customer, contact, and financial data is fictional. No backend or real payment/email processing.
+React + Tailwind CSS single-page estimation prototype in a Lightspeed Retail X-Series-style shell. Aging is integrated into the Accounts receivable dashboard; reports are exported from a focused dialog. All customer, contact, and financial data is fictional. No backend or real payment/email processing.
 
 ## Run
 
@@ -14,12 +14,13 @@ npm run dev
 ## Included
 
 - 12 B2B customers, 28 open invoices, 3 outlets; partial payments and 3 ACH in-transit invoices.
-- Dynamic aging, customer-level overdue filter, outlet and invoice/customer search.
-- Sortable customer summaries, expandable invoice details, exact cent-based totals.
-- Browser CSV downloads (summary and detailed) using the active filters.
+- Clean, sortable customer aging summaries with customer/invoice search and overdue filter.
+- Outstanding, Overdue, and Awaiting fulfillment totals in a profile-style summary strip.
+- Export report dialog groups required as-of date, outlet, and CSV/PDF format. Today and All Outlets are defaults.
+- Browser CSV downloads (summary and detailed) using export settings plus the active dashboard filters.
 - Accountant-style summary print preview and native Print / Save as PDF.
-- Customer account drawer, credit utilization, contact information, simulated actions.
-- Responsive layout, keyboard focus trapping, Escape dismissal, status announcements.
+- View profile opens a full customer account page with contact information, invoices, credit amounts, and simulated actions. Hash navigation supports browser back and reload.
+- Responsive layout, keyboard focus trapping in dialogs, Escape dismissal, status announcements.
 
 ## Estimation assumptions
 
@@ -30,6 +31,9 @@ npm run dev
 - Overdue Only filters customers, retaining current invoices for customers who also owe overdue amounts.
 - Invoice-number search includes matching invoices only. Customer-name search includes that customer's invoices. All filters combine.
 - Customer profiles explicitly show today's whole account across all outlets, independently of report filters.
+- Dashboard always shows today and all outlets. Date and outlet are report-only settings and do not change the dashboard. Future dates are not accepted for reporting.
+- Awaiting fulfillment is $8,650 in separate mock unfulfilled orders. It is excluded from outstanding and aging, and reserves available credit. Validate this accounting treatment; it is not an assertion about the production ledger.
+- Search scopes issued balances; awaiting fulfillment is the separate order balance of matching customers, not an invoice-level amount.
 - Statement/payment actions show mock confirmations without altering data.
 - PDF is the summary report; CSV detailed provides invoice-level handoff.
 
@@ -41,4 +45,4 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Tests cover aging boundaries, calendar arithmetic, balances, filters, sorting, CSV file downloads, print invocation/styles, drawer interactions, and mobile overflow. Public deployment contains only the built prototype and fictional data.
+Tests cover aging boundaries, calendar arithmetic, balances, filters, sorting, CSV downloads, export date validation, PDF settings, print invocation/styles, customer-page navigation, and mobile overflow. Public deployment contains only the built prototype and fictional data.

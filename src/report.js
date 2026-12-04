@@ -30,6 +30,8 @@ export const customers = customerSeeds.map(([name, industry, contact, creditLimi
   email: `accounts@${name.toLowerCase().replace(/[^a-z]/g, '')}.example`,
   phone: `(602) 555-${String(100 + i).padStart(4, '0')}`,
   address: `${120 + i * 31} Commerce Way, Phoenix, AZ 85004`,
+  // Separate unfulfilled orders, not part of the 28 issued invoices or aged AR.
+  awaitingFulfillment: [1250,480,0,350,1200,0,2800,650,1500,0,420,0][i] * 100,
 }));
 
 // [customer, outlet, days overdue at session start, original dollars, open dollars, term days, ACH]
